@@ -301,7 +301,7 @@ function fillCancellationContract(xml, data) {
   xml = replaceParagraph(xml, text => text.startsWith('suite à l') && text.includes('résiliation'), `Suite à l'initiative de résiliation du Client ${data.clientName || ''}, et à la réception de ladite demande par la société ULTEx, le contrat de prestation de service N° ${data.contractReference || ''} est résilié de plein droit.`);
   xml = replaceByPrefix(xml, 'Conformément à la demande', `Conformément à la demande de résiliation, la société ULTEx s'engage à rembourser au Client ${data.clientName || ''} le montant d’avance de ${formatMoney(data.advanceAmount)}, payé le ${formatDate(data.paymentDate)}, moins ${formatMoney(data.commitmentFee)} correspondant aux frais d’engagement.`);
   xml = replaceParagraph(xml, text => text.includes('délai de remboursement'), `(Le délai de remboursement est de ${data.refundDelay || '40 jours ouvrables'})`);
-  xml = replaceByPrefix(xml, 'Fait à', `Fait à ${data.place || 'Marrakech'}, le ${formatDate(data.documentDate)}.`);
+  xml = replaceByPrefix(xml, 'Fait à', `Fait à ${data.place || 'Casablanca'}, le ${formatDate(data.documentDate)}.`);
   return xml;
 }
 

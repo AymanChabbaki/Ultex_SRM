@@ -3152,7 +3152,12 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
       where: { collection: WORKFLOW_V2_COLLECTION, data: { path: ['ultexDossierId'], equals: ultexDossierId } }
     });
     const referenceWorkflow = String(referenceCode || '').trim();
-    const suffixeDemande = referenceWorkflow.match(/^(.*)\/(\d+)$/);
+    // Workflow numbers a client's 2nd, 3rd... dossier "L7797-2" (older
+    // deployments sent "L7797/2"). Both are a demande of client L7797: reading
+    // "L7797-2" as a client code renamed the client and freed L7797, which the
+    // Sheets sync then handed to a different lead.
+    const suffixeDemande = referenceWorkflow.match(/^(.*)\/(\d+)$/)
+      || referenceWorkflow.match(/^([A-Z]{0,3}\d+)-(\d+)$/i);
     const demandeSupplementaire = Boolean(suffixeDemande && Number(suffixeDemande[2]) >= 2);
     const referenceClientBase = suffixeDemande ? suffixeDemande[1].trim() : referenceWorkflow;
     // The visible Workflow reference is authoritative when present; the
@@ -3305,7 +3310,7 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
         demande = demandesClient.find(item => String(item.data?.referenceCode || '').trim() === referenceWorkflow) || null;
       }
       if (!demande && !demandeSupplementaire) {
-        const demandesBase = demandesClient.filter(item => !/\/\d+$/.test(String(item.data?.referenceCode || '').trim()));
+        const demandesBase = demandesClient.filter(item => !/(\/\d+|^[A-Z]{0,3}\d+-\d+)$/i.test(String(item.data?.referenceCode || '').trim()));
         demande = demandesBase.find(item => !item.data?.ultexDossierId) || demandesBase[0] || null;
       }
     }
