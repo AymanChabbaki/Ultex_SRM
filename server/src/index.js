@@ -2893,10 +2893,15 @@ async function upsertCommandeWorkflowConvertie({
 // data is a free-form JSON blob, so this is a safe, additive way to make
 // repeated syncs for the same dossier update the same records instead of
 // creating duplicates on every call.
+// A record deleted in the CRM (supprime) never captures a Workflow dossier again:
+// the dossier then goes back to the client's own demande instead of a hidden one.
+const estSupprime = item => item?.data?.supprime === true || item?.data?.supprime === 'true';
 async function trouverParUltexId(collection, ultexDossierId) {
-  return prisma.collectionItem.findFirst({
-    where: { collection, data: { path: ['ultexDossierId'], equals: ultexDossierId } }
+  const items = await prisma.collectionItem.findMany({
+    where: { collection, data: { path: ['ultexDossierId'], equals: ultexDossierId } },
+    orderBy: { createdAt: 'asc' }
   });
+  return items.find(item => !estSupprime(item)) || null;
 }
 
 // Finds an existing client by IDENTITY, not by dossier: a returning client
@@ -3302,10 +3307,10 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
     // CRM, a later sync must never reset their progress.
     let demande = await trouverParUltexId('demandes', ultexDossierId);
     if (!demande) {
-      const demandesClient = await prisma.collectionItem.findMany({
+      const demandesClient = (await prisma.collectionItem.findMany({
         where: { collection: 'demandes', data: { path: ['client'], equals: client.code } },
         orderBy: { createdAt: 'asc' }
-      });
+      })).filter(item => !estSupprime(item));
       if (referenceWorkflow) {
         demande = demandesClient.find(item => String(item.data?.referenceCode || '').trim() === referenceWorkflow) || null;
       }
