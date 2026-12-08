@@ -12,7 +12,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { createClient } from 'redis';
 import { createRequire } from 'module';
-import { lLeadHandler } from './sheetsLLeads.js';
+import { lLeadHandler, reserveClientCodeHandler } from './sheetsLLeads.js';
 import { metaExportV2LeadHandler } from './metaExportV2Leads.js';
 import { reserveNextNumericClientCode } from './clientCodes.js';
 import { serializeCollectionRows } from './dashboardRows.js';
@@ -318,6 +318,7 @@ async function invaliderCache() {
 function mutationAffecteDashboardData(req) {
   if (req.path.startsWith('/api/sync/sheets/')) return true;
   if (req.path.startsWith('/api/sync/ultex/dossier')) return true;
+  if (req.path === '/api/sync/ultex/client-code') return true;
   if (req.path.startsWith('/api/security/sheet-test-') || req.path.startsWith('/api/security/workflow-test-')) return true;
   if (req.path.startsWith('/api/clients/')) return true;
   if (req.path === '/api/db/sync' || req.path === '/api/security/restore') return true;
@@ -3744,6 +3745,11 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
 // the same number, and the sync is idempotent on sheetLeadId so an Apps
 // Script retry never creates a duplicate lead.
 app.post('/api/sync/sheets/lead-l', ultexSyncAuth, lLeadHandler(prisma));
+
+// Workflow: a funnel lead wrote on WhatsApp before its sheet row reached the
+// CRM. Returns the client's code for that phone, creating an L client if none
+// (see reserveClientCode), so the Workflow never mints an A code for it.
+app.post('/api/sync/ultex/client-code', ultexSyncAuth, reserveClientCodeHandler(prisma));
 
 // Meta export forms are accepted only by the isolated V2 backend. The public
 // URL is /api-v2/sync/sheets/meta-export-v2; the reverse proxy rewrites it to

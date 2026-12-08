@@ -283,3 +283,46 @@ export function lLeadHandler(prisma) {
     }
   };
 }
+
+/**
+ * The Workflow asks for a client's code when a funnel lead writes on WhatsApp
+ * (often before the funnel sheet reached the CRM). Same phone match, L-series
+ * and advisory lock as syncLLead: an existing client keeps its code, else a new
+ * L client is created now and the sheet sync later finds it by phone, so the
+ * lead has one client and one L code in both systems.
+ */
+export async function reserveClientCode(prisma, body = {}) {
+  const telephone = normalizeLeadPhone(body.telephone);
+  if (!/^\d{9,15}$/.test(telephone)) throw inputError('Téléphone invalide', 400, 'INVALID_PHONE');
+  const nom = String(body.nom ?? '').trim().slice(0, 200) || telephone;
+  const source = String(body.source ?? '').trim().slice(0, 100);
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(6912, 2026)`;
+    const clients = await tx.collectionItem.findMany({ where: { collection: 'clients' } });
+    const matches = clients.filter(c => normalizeLeadPhone(c.data?.telephone) === telephone);
+    const existing = matches.length > 1 ? await mergePhoneClients(tx, matches) : matches[0];
+    if (existing) return { status: 'ok', created: false, client: { code: existing.code } };
+    const date = new Date().toISOString().slice(0, 10);
+    let client = await createItem(tx, 'clients', 'L', {
+      nom, telephone, segment: 'Prospect', sourceDonnees: 'Workflow',
+      ...(source ? { sourcePremierContact: source } : {}),
+      datePremierContact: date, dateDerniereDemande: date, dateEntreeData: date,
+      nbRelances: 0, dataTag: '',
+    }, 6912);
+    client = await tx.collectionItem.update({ where: { id: client.id }, data: {
+      data: { ...client.data, codeClientUltex: client.code },
+    } });
+    return { status: 'ok', created: true, client: { code: client.code } };
+  }, { maxWait: 15000, timeout: 30000 });
+}
+
+export function reserveClientCodeHandler(prisma) {
+  return async (req, res) => {
+    try { res.json(await reserveClientCode(prisma, req.body)); }
+    catch (error) {
+      const status = Number(error.status) || 500;
+      if (status >= 500) console.error('Workflow client-code reservation failed:', error.message);
+      res.status(status).json({ error: error.status ? error.message : 'Réservation impossible', code: error.code || 'INTERNAL' });
+    }
+  };
+}
