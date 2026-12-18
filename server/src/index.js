@@ -3162,9 +3162,13 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
     // deployments sent "L7797/2"). Both are a demande of client L7797: reading
     // "L7797-2" as a client code renamed the client and freed L7797, which the
     // Sheets sync then handed to a different lead.
-    const suffixeDemande = referenceWorkflow.match(/^(.*)\/(\d+)$/)
+    // A letter suffix ("L7063/M") is also a separate demande of client L7063:
+    // read as a client code, it renamed L7063 to "L7063/M" and took over the
+    // client's base demande, flip-flopping with the L7063 dossier at each sync.
+    const suffixeDemande = referenceWorkflow.match(/^(.*)\/(\d+|[A-Z]{1,3})$/i)
       || referenceWorkflow.match(/^([A-Z]{0,3}\d+)-(\d+)$/i);
-    const demandeSupplementaire = Boolean(suffixeDemande && Number(suffixeDemande[2]) >= 2);
+    const demandeSupplementaire = Boolean(suffixeDemande
+      && (/^\d+$/.test(suffixeDemande[2]) ? Number(suffixeDemande[2]) >= 2 : true));
     const referenceClientBase = suffixeDemande ? suffixeDemande[1].trim() : referenceWorkflow;
     // The visible Workflow reference is authoritative when present; the
     // payload client code remains the fallback for older/non-coded dossiers.
@@ -3316,7 +3320,7 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
         demande = demandesClient.find(item => String(item.data?.referenceCode || '').trim() === referenceWorkflow) || null;
       }
       if (!demande && !demandeSupplementaire) {
-        const demandesBase = demandesClient.filter(item => !/(\/\d+|^[A-Z]{0,3}\d+-\d+)$/i.test(String(item.data?.referenceCode || '').trim()));
+        const demandesBase = demandesClient.filter(item => !/(\/(\d+|[A-Z]{1,3})|^[A-Z]{0,3}\d+-\d+)$/i.test(String(item.data?.referenceCode || '').trim()));
         demande = demandesBase.find(item => !item.data?.ultexDossierId) || demandesBase[0] || null;
       }
     }
