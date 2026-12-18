@@ -3134,12 +3134,20 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
     // keep whatever was last known rather than blanking the figures while
     // a devis is being revised.
     montantVente, montantAchat,
-    workflowScope, isV2, workflowUpdatedAt
+    workflowScope, isV2, workflowUpdatedAt,
+    // Client identity completed on the Workflow devis page.
+    cin, ice, adresse
   } = req.body || {};
 
   if (!ultexDossierId || !nom) {
     return res.status(400).json({ error: 'ultexDossierId et nom requis' });
   }
+  // Only filled values travel: an empty Workflow field never erases what the CRM has.
+  const identiteWorkflow = Object.fromEntries(
+    [['cin', cin], ['ice', ice], ['adresse', adresse]]
+      .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : ''])
+      .filter(([, v]) => v)
+  );
 
   try {
     const isWorkflowV2 = workflowScope === 'v2' || isV2 === true;
@@ -3207,7 +3215,8 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
         codeClientUltex: codeClientSynchronise || client.data.codeClientUltex,
         sourceDonnees: 'Workflow',
         dateDerniereDemande: sourceEstLaPlusRecente ? dateDemandeSource : client.data.dateDerniereDemande,
-        ...(dataTagRecu && sourceEstLaPlusRecente ? { dataTag: dataTagLisible } : {})
+        ...(dataTagRecu && sourceEstLaPlusRecente ? { dataTag: dataTagLisible } : {}),
+        ...identiteWorkflow
       };
       versionnerEtatSynchronise(client.data, merged, merged.sourceDonnees);
       if (codeClientSynchronise && client.code !== codeClientSynchronise) {
@@ -3232,7 +3241,8 @@ app.post('/api/sync/ultex/dossier', ultexSyncAuth, async (req, res) => {
         sourceDonnees: 'Workflow', datePremierContact: dateDemandeSource,
         dateEntreeData: new Date().toISOString().slice(0, 10),
         dateDerniereDemande: dateDemandeSource, dataTag: dataTagLisible,
-        remarque: origineRemarque
+        remarque: origineRemarque,
+        ...identiteWorkflow
       };
       try {
         client = await prisma.collectionItem.create({
